@@ -604,6 +604,37 @@ async function listarEmitidos({ courseId, busca = '', status = '', pagina = 1, p
 }
 
 /**
+ * Numeros dos cards do topo da tela, com a mesma regra do consolidado: so
+ * certificados validos dos cursos que tem base, e a carga do certificado.
+ */
+async function resumoGeral() {
+  requireMysql()
+  const [[r]] = await getPool().query(
+    `SELECT COUNT(DISTINCT ce.course_id) AS cursos,
+            COUNT(*) AS certificados,
+            COUNT(DISTINCT ce.cpf) AS cursistas,
+            COALESCE(SUM(ce.downloads > 0), 0) AS baixados,
+            COALESCE(SUM(COALESCE(cfg.carga_horaria, c.workload_hours, 30)), 0) AS horas
+       FROM certificados ce
+       JOIN courses c ON c.id = ce.course_id
+       LEFT JOIN certificado_config cfg ON cfg.course_id = ce.course_id
+      WHERE ce.status = 'valido'`
+  )
+  const [[{ revogados }]] = await getPool().query("SELECT COUNT(*) AS revogados FROM certificados WHERE status = 'revogado'")
+  const cursistas = Number(r.cursistas)
+  const horas = Number(r.horas)
+  return {
+    cursos: Number(r.cursos),
+    certificados: Number(r.certificados),
+    cursistas,
+    baixados: Number(r.baixados),
+    revogados: Number(revogados),
+    horas,
+    mediaHoras: cursistas ? Math.round((horas / cursistas) * 10) / 10 : 0,
+  }
+}
+
+/**
  * Todos os cursistas com certificado valido, um por linha, com as horas de
  * cada curso e o total de formacao. So entram os cursos que tem base (os que
  * recebem planilha); a carga e a do certificado (a mesma que sai no PDF).
@@ -881,6 +912,7 @@ module.exports = {
   listarEmitidos,
   exportarEmitidos,
   exportarConsolidado,
+  resumoGeral,
   excluir,
   excluirBase,
   pdfParaAdmin,

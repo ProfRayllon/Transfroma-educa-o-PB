@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  AlertTriangle, Award, CheckCircle2, Download, Eye, FileSpreadsheet, ImagePlus, Loader2, RotateCcw, Search, Trash2, Upload, UserPlus,
+  AlertTriangle, Award, BookOpen, CheckCircle2, Clock, Download, Eye, FileSpreadsheet, ImagePlus, Loader2, RotateCcw, Search, Trash2, Upload, UserPlus, Users,
 } from 'lucide-react'
 import api, { getApiErrorMessage } from '../lib/api'
 import VisualizadorPdf from '../components/public/VisualizadorPdf'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import Modal from '../components/ui/Modal'
+import StatCard from '../components/ui/StatCard'
 
 /**
  * Certificados por curso, so para o administrador.
@@ -788,6 +789,18 @@ export default function Certificados() {
   const [erro, setErro] = useState('')
   const [pdf, setPdf] = useState(null)
   const [exportandoConsolidado, setExportandoConsolidado] = useState(false)
+  const [resumo, setResumo] = useState(null)
+
+  const carregarResumo = useCallback(async () => {
+    try {
+      const { data } = await api.get('/certificados/admin/resumo')
+      setResumo(data)
+    } catch {
+      setResumo(null)
+    }
+  }, [])
+
+  useEffect(() => { carregarResumo() }, [carregarResumo])
 
   const exportarConsolidado = async () => {
     setExportandoConsolidado(true)
@@ -835,6 +848,7 @@ export default function Certificados() {
 
   const atualizar = () => {
     carregarCursos()
+    carregarResumo()
     if (selecionado) carregarConfig(selecionado.id)
   }
 
@@ -859,6 +873,32 @@ export default function Certificados() {
         >
           {exportandoConsolidado ? <Loader2 size={15} className="animate-spin" /> : <FileSpreadsheet size={15} />} Baixar consolidado (.xlsx)
         </button>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <StatCard
+          loading={!resumo} icon={BookOpen} iconBg="bg-brand-100" iconColor="text-brand-700"
+          value={numero(resumo?.cursos)} label="Cursos com base" sublabel="recebem planilha de concluintes"
+        />
+        <StatCard
+          loading={!resumo} icon={Users} iconBg="bg-indigo-100" iconColor="text-indigo-700"
+          value={numero(resumo?.cursistas)} label="Cursistas certificados" sublabel="pessoas, contadas uma vez"
+        />
+        <StatCard
+          loading={!resumo} icon={Award} iconBg="bg-purple-100" iconColor="text-purple-700"
+          value={numero(resumo?.certificados)} label="Certificados válidos"
+          sublabel={resumo?.revogados ? `${numero(resumo.revogados)} revogado(s)` : 'nenhum revogado'}
+        />
+        <StatCard
+          loading={!resumo} icon={Download} iconBg="bg-green-100" iconColor="text-green-700"
+          value={numero(resumo?.baixados)} label="Já baixaram"
+          sublabel={resumo?.certificados ? `${Math.round((resumo.baixados / resumo.certificados) * 100)}% dos válidos` : '—'}
+        />
+        <StatCard
+          loading={!resumo} icon={Clock} iconBg="bg-amber-100" iconColor="text-amber-700"
+          value={`${numero(resumo?.horas)} h`} label="Horas de formação"
+          sublabel={`média de ${Number(resumo?.mediaHoras || 0).toLocaleString('pt-BR')} h por cursista`}
+        />
       </div>
 
       {erro && <Aviso>{erro}</Aviso>}

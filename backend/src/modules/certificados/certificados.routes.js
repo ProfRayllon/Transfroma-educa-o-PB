@@ -162,6 +162,10 @@ module.exports = function criarRotasCertificados({ authInterna, requireRole, get
     res.json(await service.excluirBase({ courseId: idDaRota(req.params.courseId), actor: await quem(req), req }))
   }))
 
+  router.get('/admin/resumo', ...soAdmin, tratar(async (_req, res) => {
+    res.json(await service.resumoGeral())
+  }))
+
   // Todos os cursos com base: um cursista por linha, com o total de horas.
   router.get('/admin/consolidado/exportar', ...soAdmin, tratar(async (req, res) => {
     const { nomeArquivo, arquivo } = await service.exportarConsolidado()
