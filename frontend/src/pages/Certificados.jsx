@@ -787,6 +787,21 @@ export default function Certificados() {
   const [aba, setAba] = useState('config')
   const [erro, setErro] = useState('')
   const [pdf, setPdf] = useState(null)
+  const [exportandoConsolidado, setExportandoConsolidado] = useState(false)
+
+  const exportarConsolidado = async () => {
+    setExportandoConsolidado(true)
+    setErro('')
+    try {
+      const { data, headers } = await api.get('/certificados/admin/consolidado/exportar', { responseType: 'blob' })
+      const nome = /filename="([^"]+)"/.exec(headers?.['content-disposition'] || '')?.[1] || 'certificados-consolidado.xlsx'
+      baixarBlob(data, nome)
+    } catch (e) {
+      setErro(await mensagemDoBlob(e, 'Não foi possível gerar o consolidado.'))
+    } finally {
+      setExportandoConsolidado(false)
+    }
+  }
 
   const carregarCursos = useCallback(async () => {
     try {
@@ -830,9 +845,20 @@ export default function Certificados() {
 
   return (
     <div className="space-y-5 animate-fade-in">
-      <div>
-        <h1 className="page-title flex items-center gap-2"><Award size={22} /> Certificados</h1>
-        <p className="page-subtitle">Arte, texto e base de concluintes de cada curso. O certificado é gerado na hora em que o cursista baixa.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="page-title flex items-center gap-2"><Award size={22} /> Certificados</h1>
+          <p className="page-subtitle">Arte, texto e base de concluintes de cada curso. O certificado é gerado na hora em que o cursista baixa.</p>
+        </div>
+        <button
+          type="button"
+          className="btn-secondary justify-center"
+          onClick={exportarConsolidado}
+          disabled={exportandoConsolidado}
+          title="Uma linha por cursista com certificado válido: as horas de cada curso com base, a quantidade de cursos e o total de horas"
+        >
+          {exportandoConsolidado ? <Loader2 size={15} className="animate-spin" /> : <FileSpreadsheet size={15} />} Baixar consolidado (.xlsx)
+        </button>
       </div>
 
       {erro && <Aviso>{erro}</Aviso>}

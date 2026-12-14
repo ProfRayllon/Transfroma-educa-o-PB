@@ -603,6 +603,54 @@ async function listarEmitidos({ courseId, busca = '', status = '', pagina = 1, p
   }
 }
 
+/**
+ * Todos os cursistas com certificado valido, um por linha, com as horas de
+ * cada curso e o total de formacao. So entram os cursos que tem base (os que
+ * recebem planilha); a carga e a do certificado (a mesma que sai no PDF).
+ */
+async function exportarConsolidado() {
+  requireMysql()
+  const [linhas] = await getPool().query(
+    `SELECT ce.cpf, ${NOME_NO_CERTIFICADO} AS nome, ce.course_id,
+            COALESCE(cfg.nome_curso, c.name) AS curso,
+            COALESCE(cfg.carga_horaria, c.workload_hours, 30) AS carga
+       FROM certificados ce
+       JOIN courses c ON c.id = ce.course_id
+       LEFT JOIN certificado_config cfg ON cfg.course_id = ce.course_id
+       ${JOIN_CADASTRO}
+      WHERE ce.status = 'valido'`
+  )
+  const cursos = new Map()
+  const pessoas = new Map()
+  for (const l of linhas) {
+    if (!cursos.has(l.course_id)) cursos.set(l.course_id, l.curso)
+    let p = pessoas.get(l.cpf)
+    if (!p) { p = { cpf: l.cpf, nome: l.nome, horas: new Map(), total: 0 }; pessoas.set(l.cpf, p) }
+    const carga = Number(l.carga) || 0
+    p.horas.set(l.course_id, carga)
+    p.total += carga
+  }
+  const colunasDosCursos = [...cursos.entries()]
+    .sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'pt-BR'))
+    .map(([id, nome]) => ({ titulo: `${nome} (h)`, valor: (p) => p.horas.get(id) ?? '', numerica: true }))
+  const ordenadas = [...pessoas.values()].sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'))
+  const hoje = new Date().toISOString().slice(0, 10)
+  return {
+    nomeArquivo: `certificados-consolidado-${hoje}.xlsx`,
+    arquivo: criarPlanilha({
+      nomeAba: 'Consolidado',
+      colunas: [
+        { titulo: 'CPF', valor: (p) => formatCpf(p.cpf) },
+        { titulo: 'NOME_COMPLETO', valor: (p) => p.nome },
+        ...colunasDosCursos,
+        { titulo: 'QTD_CURSOS', valor: (p) => p.horas.size, numerica: true },
+        { titulo: 'TOTAL_HORAS', valor: (p) => p.total, numerica: true },
+      ],
+      linhas: ordenadas,
+    }),
+  }
+}
+
 async function buscarPorId(id) {
   const [[linha]] = await getPool().execute('SELECT * FROM certificados WHERE id = ?', [id])
   if (!linha) throw erro(404, 'Certificado nao encontrado.')
@@ -832,6 +880,7 @@ module.exports = {
   adicionarManual,
   listarEmitidos,
   exportarEmitidos,
+  exportarConsolidado,
   excluir,
   excluirBase,
   pdfParaAdmin,
